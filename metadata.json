@@ -1,0 +1,6 @@
+{
+  "name": "Lumen Workspace",
+  "description": "Responsive multimodal intelligence dashboard for audio transcription, video analysis, and deep reasoning.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

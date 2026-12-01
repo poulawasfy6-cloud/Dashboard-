@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "SystemOwnership": {
+      "title": "SystemOwnership",
+      "description": "Singleton governance record controlling the current Super Admin owner of the dashboard.",
+      "type": "object",
+      "properties": {
+        "adminEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified lowercase email address of the current Super Admin.",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "adminName": {
+          "type": "string",
+          "description": "Display name of the current Super Admin.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "previousAdminEmail": {
+          "type": "string",
+          "description": "Previous Super Admin email recorded during ownership handover.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when ownership record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest ownership update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the authenticated Super Admin who performed the update.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "adminEmail",
+        "adminName",
+        "previousAdminEmail",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "ClientLicense": {
+      "title": "ClientLicense",
+      "description": "Singleton license document authorizing the single shop client account and controlling activation state.",
+      "type": "object",
+      "properties": {
+        "clientEmail": {
+          "type": "string",
+          "description": "Authorized lowercase Gmail of the single shop client account (empty string if unassigned).",
+          "maxLength": 160
+        },
+        "clientUsername": {
+          "type": "string",
+          "description": "Custom client shop username/label shown in the dashboard.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended", "sold"],
+          "description": "Activation status: active, suspended, or sold."
+        },
+        "planType": {
+          "type": "string",
+          "enum": ["trial", "monthly", "lifetime"],
+          "description": "Licensing plan type."
+        },
+        "hasExpiry": {
+          "type": "boolean",
+          "description": "Whether the license enforces an expiration timestamp."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration server timestamp enforced when hasExpiry is true."
+        },
+        "note": {
+          "type": "string",
+          "description": "Administrative note about payment or licensing status.",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the license record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest license update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the Super Admin who updated the license.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "clientEmail",
+        "clientUsername",
+        "status",
+        "planType",
+        "hasExpiry",
+        "expiresAt",
+        "note",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "WorkspaceRoot": {
+      "title": "WorkspaceRoot",
+      "description": "Shop business settings, employees directory, and active month index for the gold bracelet business.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who initialized the workspace.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Name of the jewelry shop or workshop.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerNote": {
+          "type": "string",
+          "description": "Subtitle/focus note displayed in the header.",
+          "maxLength": 180
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["EGP", "USD", "SAR", "AED", "EUR"],
+          "description": "Primary currency code."
+        },
+        "egyptianDefaultKarat": {
+          "type": "string",
+          "enum": ["21K", "24K", "18K"],
+          "description": "Default karat for Egyptian gold bracelets."
+        },
+        "italianDefaultKarat": {
+          "type": "string",
+          "enum": ["18K", "21K", "24K"],
+          "description": "Default karat for Italian gold bracelets."
+        },
+        "employees": {
+          "type": "array",
+          "description": "Bounded list of workshop employees (max 100)."
+        },
+        "monthKeys": {
+          "type": "array",
+          "description": "Bounded list of YYYY-MM month keys stored in subdocuments (max 120)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the authorized user who last modified the workspace.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "ownerNote",
+        "currency",
+        "egyptianDefaultKarat",
+        "italianDefaultKarat",
+        "employees",
+        "monthKeys",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "MonthlyLedger": {
+      "title": "MonthlyLedger",
+      "description": "Monthly shard storing daily sales, daily cash transactions, and employee work logs for a single YYYY-MM month.",
+      "type": "object",
+      "properties": {
+        "monthKey": {
+          "type": "string",
+          "description": "Month identifier matching document ID (YYYY-MM).",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the workspace creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sales": {
+          "type": "array",
+          "description": "Bounded array of daily sales records in this month (max 500)."
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Bounded array of daily cash in/out transactions in this month (max 500)."
+        },
+        "workLogs": {
+          "type": "array",
+          "description": "Bounded array of employee work and payroll entries in this month (max 500)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the authorized user who last modified this monthly ledger.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "monthKey",
+        "ownerId",
+        "sales",
+        "transactions",
+        "workLogs",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    }
+  },
+  "firestore": {
+    "/system/ownership": {
+      "schema": {
+        "$ref": "#/entities/SystemOwnership"
+      },
+      "description": "Singleton governance document defining the active Super Admin email."
+    },
+    "/system/clientLicense": {
+      "schema": {
+        "$ref": "#/entities/ClientLicense"
+      },
+      "description": "Singleton license document controlling the single licensed client account and active/suspended/sold state."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceRoot"
+      },
+      "description": "Primary gold shop workspace settings, employees, and active month keys."
+    },
+    "/workspaces/{workspaceId}/months/{monthKey}": {
+      "schema": {
+        "$ref": "#/entities/MonthlyLedger"
+      },
+      "description": "Monthly sharded sales, cashflow transactions, and employee work logs."
+    }
+  }
+}

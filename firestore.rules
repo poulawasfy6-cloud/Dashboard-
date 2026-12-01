@@ -1,0 +1,329 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 5
+        && request.auth.token.email.size() <= 160;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMonthKey(monthKey) {
+      return monthKey is string && monthKey.size() == 7 && monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 160
+        && email == email.lower()
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isOptionalEmail(email) {
+      return email is string && (email == '' || isValidEmail(email));
+    }
+
+    function ownershipExists() {
+      return exists(/databases/$(database)/documents/system/ownership);
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser()
+        && !ownershipExists()
+        && request.auth.token.email == 'poulawasfy6@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        isBootstrapAdmin() ||
+        (
+          ownershipExists() &&
+          get(/databases/$(database)/documents/system/ownership).data.adminEmail == request.auth.token.email
+        )
+      );
+    }
+
+    function clientLicenseExists() {
+      return exists(/databases/$(database)/documents/system/clientLicense);
+    }
+
+    function isLicensedClient() {
+      return isVerifiedUser()
+        && clientLicenseExists()
+        && get(/databases/$(database)/documents/system/clientLicense).data.clientEmail != ''
+        && get(/databases/$(database)/documents/system/clientLicense).data.clientEmail == request.auth.token.email
+        && get(/databases/$(database)/documents/system/clientLicense).data.status != 'suspended'
+        && (
+          !get(/databases/$(database)/documents/system/clientLicense).data.hasExpiry ||
+          get(/databases/$(database)/documents/system/clientLicense).data.expiresAt > request.time
+        );
+    }
+
+    // Validation Blueprints
+    function isValidSystemOwnership(data) {
+      return data.keys().hasAll([
+          'adminEmail', 'adminName', 'previousAdminEmail', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'adminEmail', 'adminName', 'previousAdminEmail', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidEmail(data.adminEmail)
+        && data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 80
+        && isOptionalEmail(data.previousAdminEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidClientLicense(data) {
+      return data.keys().hasAll([
+          'clientEmail', 'clientUsername', 'status', 'planType', 'hasExpiry',
+          'expiresAt', 'note', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'clientEmail', 'clientUsername', 'status', 'planType', 'hasExpiry',
+          'expiresAt', 'note', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isOptionalEmail(data.clientEmail)
+        && data.clientUsername is string && data.clientUsername.size() >= 1 && data.clientUsername.size() <= 60
+        && data.status in ['active', 'suspended', 'sold']
+        && data.planType in ['trial', 'monthly', 'lifetime']
+        && data.hasExpiry is bool
+        && data.expiresAt is timestamp
+        && data.note is string && data.note.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidWorkspaceRoot(data) {
+      return data.keys().hasAll([
+          'ownerId', 'businessName', 'ownerNote', 'currency',
+          'egyptianDefaultKarat', 'italianDefaultKarat',
+          'employees', 'monthKeys', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessName', 'ownerNote', 'currency',
+          'egyptianDefaultKarat', 'italianDefaultKarat',
+          'employees', 'monthKeys', 'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.ownerId)
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80
+        && data.ownerNote is string && data.ownerNote.size() <= 180
+        && data.currency in ['EGP', 'USD', 'SAR', 'AED', 'EUR']
+        && data.egyptianDefaultKarat in ['21K', '24K', '18K']
+        && data.italianDefaultKarat in ['18K', '21K', '24K']
+        && data.employees is list && data.employees.size() <= 100
+        && (
+          data.employees.size() == 0 ||
+          (
+            data.employees[0] is map
+            && data.employees[0].id is string && data.employees[0].id.size() >= 1 && data.employees[0].id.size() <= 64
+            && data.employees[0].name is string && data.employees[0].name.size() >= 1 && data.employees[0].name.size() <= 80
+            && data.employees[0].defaultRate is number
+          )
+        )
+        && data.monthKeys is list && data.monthKeys.size() <= 120
+        && (data.monthKeys.size() == 0 || isValidMonthKey(data.monthKeys[0]))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidMonthlyLedger(data) {
+      return data.keys().hasAll([
+          'monthKey', 'ownerId', 'sales', 'transactions', 'workLogs',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'monthKey', 'ownerId', 'sales', 'transactions', 'workLogs',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidMonthKey(data.monthKey)
+        && isValidId(data.ownerId)
+        && data.sales is list && data.sales.size() <= 500
+        && (
+          data.sales.size() == 0 ||
+          (
+            data.sales[0] is map
+            && data.sales[0].id is string && data.sales[0].id.size() >= 1 && data.sales[0].id.size() <= 64
+            && data.sales[0].date is string && data.sales[0].date.size() == 10
+            && data.sales[0].saleRevenue is number
+          )
+        )
+        && data.transactions is list && data.transactions.size() <= 500
+        && (
+          data.transactions.size() == 0 ||
+          (
+            data.transactions[0] is map
+            && data.transactions[0].id is string && data.transactions[0].id.size() >= 1 && data.transactions[0].id.size() <= 64
+            && data.transactions[0].date is string && data.transactions[0].date.size() == 10
+            && data.transactions[0].amount is number
+          )
+        )
+        && data.workLogs is list && data.workLogs.size() <= 500
+        && (
+          data.workLogs.size() == 0 ||
+          (
+            data.workLogs[0] is map
+            && data.workLogs[0].id is string && data.workLogs[0].id.size() >= 1 && data.workLogs[0].id.size() <= 64
+            && data.workLogs[0].date is string && data.workLogs[0].date.size() == 10
+            && data.workLogs[0].unitsCompleted is number
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    // Singleton Ownership Governance
+    match /system/ownership {
+      allow get: if isVerifiedUser() && isSuperAdmin();
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidSystemOwnership(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSuperAdmin();
+      allow update: if isVerifiedUser()
+        && isValidSystemOwnership(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'adminEmail', 'adminName', 'previousAdminEmail', 'updatedAt', 'updatedBy'
+        ])
+        && isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // Singleton Client License Control
+    match /system/clientLicense {
+      allow get: if isVerifiedUser() && (
+        isSuperAdmin() ||
+        (resource != null && existing().clientEmail != '' && existing().clientEmail == request.auth.token.email)
+      );
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidClientLicense(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSuperAdmin();
+      allow update: if isVerifiedUser()
+        && isValidClientLicense(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientEmail', 'clientUsername', 'status', 'planType', 'hasExpiry',
+          'expiresAt', 'note', 'updatedAt', 'updatedBy'
+        ])
+        && isSuperAdmin();
+      allow delete: if false;
+    }
+
+    // Gold Shop Workspace Root
+    match /workspaces/{workspaceId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && workspaceId == 'primary'
+        && (isSuperAdmin() || isLicensedClient());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && workspaceId == 'primary'
+        && isValidWorkspaceRoot(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isSuperAdmin() || isLicensedClient());
+      allow update: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && workspaceId == 'primary'
+        && isValidWorkspaceRoot(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName', 'ownerNote', 'currency', 'egyptianDefaultKarat',
+            'italianDefaultKarat', 'employees', 'monthKeys', 'updatedAt', 'updatedBy'
+          ])
+        )
+        && (isSuperAdmin() || isLicensedClient());
+      allow delete: if false;
+
+      // Monthly Ledger Shards
+      match /months/{monthKey} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && workspaceId == 'primary'
+          && isValidMonthKey(monthKey)
+          && (isSuperAdmin() || isLicensedClient());
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && workspaceId == 'primary'
+          && isValidMonthKey(monthKey)
+          && isValidMonthlyLedger(incoming())
+          && incoming().monthKey == monthKey
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+          && (isSuperAdmin() || isLicensedClient());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && workspaceId == 'primary'
+          && isValidMonthKey(monthKey)
+          && isValidMonthlyLedger(incoming())
+          && incoming().monthKey == monthKey
+          && incoming().monthKey == existing().monthKey
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+          && (
+            isSuperAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sales', 'transactions', 'workLogs', 'updatedAt', 'updatedBy'
+            ])
+          )
+          && (isSuperAdmin() || isLicensedClient());
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && workspaceId == 'primary'
+          && isValidMonthKey(monthKey)
+          && (isSuperAdmin() || isLicensedClient());
+      }
+    }
+  }
+}
